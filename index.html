@@ -287,7 +287,7 @@ body{
   background:transparent;color:var(--text);
   border:1.5px solid var(--border);box-shadow:none;
 }
-.btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important; filter: grayscale(100%);}
 .close-btn{
   width:32px;height:32px;border-radius:50%;background:var(--bg);
   border:none;display:flex;align-items:center;justify-content:center;
@@ -800,7 +800,7 @@ body{
   </div>
 
   <div class="payment-chip" id="paymentChip">
-    ✅ Payment initiated via UPI — please complete it before ordering.
+    ✅ Payment initiated via UPI. Please complete it, then enter UTR below.
   </div>
 
   <div class="order-summary-box">
@@ -812,9 +812,14 @@ body{
     <button class="btn btn-upi" onclick="payUPI()">
       📱 Pay ₹<span id="upiAmtSpan">0</span> via UPI Now
     </button>
+    <div id="utrSection" style="display:none; margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
+      <label class="form-label">Enter 12-Digit UTR / Ref No. *</label>
+      <input class="form-input" id="upiUtr" type="number" placeholder="e.g. 312345678901" oninput="updTNCUI()">
+      <div style="font-size:9.5px; color:var(--text3); margin-top:4px;">Find this in your UPI app's history after paying. Required to place order.</div>
+    </div>
   </div>
 
-  <div class="tnc-box">
+  <div class="tnc-box" style="margin-top:12px;">
     <div class="tnc-header" onclick="toggleTNC()">
       <div class="tnc-header-left">
         <span class="tnc-icon">📜</span>
@@ -878,6 +883,7 @@ body{
   <div class="admin-tabs">
     <button class="admin-tab active" id="tabCat" onclick="switchTab('cat')">📂 Categories</button>
     <button class="admin-tab" id="tabProd" onclick="switchTab('prod')">🧺 Products</button>
+    <button class="admin-tab" id="tabOffer" onclick="switchTab('offer')">🎁 Offers</button>
   </div>
   <div class="admin-body">
     <div id="tabCatContent">
@@ -893,6 +899,32 @@ body{
         <button class="btn-add-item" onclick="openProdForm()">＋ Add Product</button>
       </div>
       <div id="prodList"></div>
+    </div>
+    <div id="tabOfferContent" style="display:none">
+      <div class="admin-sec-header">
+        <div class="admin-sec-title">Global Discount Offer</div>
+      </div>
+      <div class="admin-item">
+        <div class="form-group">
+          <label class="form-label">Enable Global Offer</label>
+          <div class="avail-row" style="margin-top:0; padding-top:0; border:none; margin-bottom:12px;">
+            <div class="avail-text">Offer Active Status</div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="offerActive">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Minimum Cart Value (₹)</label>
+          <input class="form-input" id="offerMin" type="number" placeholder="e.g. 1000">
+        </div>
+        <div class="form-group" style="margin-bottom:18px">
+          <label class="form-label">Discount Percentage (%)</label>
+          <input class="form-input" id="offerPct" type="number" placeholder="e.g. 10">
+        </div>
+        <button class="btn btn-primary" onclick="saveOffer()">✓ Save Offer Settings</button>
+      </div>
     </div>
   </div>
 </div>
@@ -942,7 +974,7 @@ body{
     <div class="form-group">
       <label class="form-label">Product Image URL (optional)</label>
       <input class="form-input" id="pfImage" type="url"
-        placeholder="https://example.com/image.jpg" oninput="previewImg(this.value)">
+        placeholder="https://i.ibb.co/.../image.jpg" oninput="previewImg(this.value)">
       <div class="img-preview" id="imgPreview">
         <img id="imgPreviewEl" src="" alt="Preview"
           onerror="document.getElementById('imgPreview').style.display='none'">
@@ -1010,51 +1042,25 @@ const ADMIN_P = 'Sen@9064#2024';
 const WA_NUM  = '919064338817';
 const UPI_ID  = 'dooarsboy20@okhdfcbank';
 const SHOP    = 'Sen Grocery Store';
-const DEL_CH  = 30;
-const FREE_AB = 500;
 
 // ═══════════════════════════════════════════════════
-//  DEFAULT DATA (Fallback if database is totally empty)
+//  DEFAULT DATA 
 // ═══════════════════════════════════════════════════
 const DEF = {
   categories:[
     {id:'c1',name:'Rice & Atta',icon:'🌾'},
-    {id:'c2',name:'Oils & Ghee',icon:'🫙'},
-    {id:'c3',name:'Pulses & Dal',icon:'🫘'},
-    {id:'c4',name:'Spices & Masala',icon:'🌶️'},
-    {id:'c5',name:'Snacks & Namkeen',icon:'🍿'},
-    {id:'c6',name:'Dairy & Eggs',icon:'🥛'},
-    {id:'c7',name:'Beverages',icon:'☕'},
-    {id:'c8',name:'Household',icon:'🧴'},
+    {id:'c2',name:'Oils & Ghee',icon:'🫙'}
   ],
   products:[
-    {id:'p1',cid:'c1',name:'Basmati Rice',desc:'Premium long grain basmati',emoji:'🍚',img:'',inStock:true,variants:[{id:'v1',l:'1 kg',p:85},{id:'v2',l:'5 kg',p:400},{id:'v3',l:'10 kg',p:780}]},
-    {id:'p2',cid:'c1',name:'Whole Wheat Atta',desc:'Fresh chakki stone ground',emoji:'🌾',img:'',inStock:true,variants:[{id:'v1',l:'5 kg',p:220},{id:'v2',l:'10 kg',p:430}]},
-    {id:'p3',cid:'c1',name:'Sona Masuri Rice',desc:'Daily cooking medium grain',emoji:'🍚',img:'',inStock:true,variants:[{id:'v1',l:'1 kg',p:65},{id:'v2',l:'5 kg',p:310}]},
-    {id:'p4',cid:'c2',name:'Sunflower Oil',desc:'Pure refined sunflower oil',emoji:'🌻',img:'',inStock:true,variants:[{id:'v1',l:'500 ml',p:75},{id:'v2',l:'1 L',p:145},{id:'v3',l:'2 L',p:285}]},
-    {id:'p5',cid:'c2',name:'Mustard Oil (Kachi Ghani)',desc:'Cold pressed pure mustard',emoji:'🫙',img:'',inStock:true,variants:[{id:'v1',l:'500 ml',p:70},{id:'v2',l:'1 L',p:135},{id:'v3',l:'2 L',p:265}]},
-    {id:'p6',cid:'c2',name:'Desi Ghee',desc:'Pure cow ghee',emoji:'🧈',img:'',inStock:true,variants:[{id:'v1',l:'250 g',p:180},{id:'v2',l:'500 g',p:355}]},
-    {id:'p7',cid:'c3',name:'Arhar Dal (Toor)',desc:'Yellow split pigeon pea',emoji:'🫘',img:'',inStock:true,variants:[{id:'v1',l:'500 g',p:65},{id:'v2',l:'1 kg',p:125}]},
-    {id:'p8',cid:'c3',name:'Chana Dal',desc:'Split bengal gram',emoji:'🫘',img:'',inStock:true,variants:[{id:'v1',l:'500 g',p:55},{id:'v2',l:'1 kg',p:105}]},
-    {id:'p9',cid:'c3',name:'Masoor Dal',desc:'Red lentils',emoji:'🫘',img:'',inStock:true,variants:[{id:'v1',l:'500 g',p:60},{id:'v2',l:'1 kg',p:115}]},
-    {id:'p10',cid:'c4',name:'Haldi Powder',desc:'Pure turmeric',emoji:'🌿',img:'',inStock:true,variants:[{id:'v1',l:'100 g',p:28},{id:'v2',l:'200 g',p:52}]},
-    {id:'p11',cid:'c4',name:'Red Chilli Powder',desc:'Hot aromatic masala',emoji:'🌶️',img:'',inStock:true,variants:[{id:'v1',l:'100 g',p:35},{id:'v2',l:'200 g',p:65}]},
-    {id:'p12',cid:'c4',name:'Cumin (Jeera)',desc:'Whole cumin seeds',emoji:'🌱',img:'',inStock:true,variants:[{id:'v1',l:'100 g',p:40},{id:'v2',l:'200 g',p:75}]},
-    {id:'p13',cid:'c5',name:'Bhujia Namkeen',desc:'Crispy spicy snack',emoji:'🍿',img:'',inStock:true,variants:[{id:'v1',l:'200 g',p:40},{id:'v2',l:'400 g',p:75}]},
-    {id:'p14',cid:'c5',name:'Marie Biscuits',desc:'Light crispy biscuits',emoji:'🍪',img:'',inStock:true,variants:[{id:'v1',l:'1 pkt (200g)',p:25},{id:'v2',l:'3 pkt',p:72}]},
-    {id:'p15',cid:'c6',name:'Full Cream Milk',desc:'Fresh pasteurised milk',emoji:'🥛',img:'',inStock:true,variants:[{id:'v1',l:'500 ml',p:28},{id:'v2',l:'1 L',p:55}]},
-    {id:'p16',cid:'c6',name:'Curd (Dahi)',desc:'Fresh homestyle curd',emoji:'🍶',img:'',inStock:true,variants:[{id:'v1',l:'200 g',p:22},{id:'v2',l:'400 g',p:40}]},
-    {id:'p17',cid:'c7',name:'Wagh Bakri Tea',desc:'Premium CTC tea leaves',emoji:'🍵',img:'',inStock:true,variants:[{id:'v1',l:'250 g',p:85},{id:'v2',l:'500 g',p:165}]},
-    {id:'p18',cid:'c7',name:'Bru Coffee',desc:'Rich instant coffee',emoji:'☕',img:'',inStock:true,variants:[{id:'v1',l:'50 g',p:75},{id:'v2',l:'100 g',p:145}]},
-    {id:'p19',cid:'c8',name:'Surf Excel',desc:'Detergent powder',emoji:'🧴',img:'',inStock:true,variants:[{id:'v1',l:'500 g',p:75},{id:'v2',l:'1 kg',p:145}]},
-    {id:'p20',cid:'c8',name:'Vim Dishwash Bar',desc:'Lemon dishwash bar',emoji:'🧽',img:'',inStock:true,variants:[{id:'v1',l:'200 g',p:22},{id:'v2',l:'400 g',p:40}]},
-  ]
+    {id:'p1',cid:'c1',name:'Basmati Rice',desc:'Premium long grain basmati',emoji:'🍚',img:'',inStock:true,variants:[{id:'v1',l:'1 kg',p:85},{id:'v2',l:'5 kg',p:400}]}
+  ],
+  offer: { active: false, minCart: 1000, discountPct: 10 }
 };
 
 // ═══════════════════════════════════════════════════
 //  STATE
 // ═══════════════════════════════════════════════════
-let db = { categories: [], products: [] };
+let db = { categories: [], products: [], offer: { active: false, minCart: 1000, discountPct: 10 } };
 let cart = [];
 let selCat = 'all';
 let searchQ = '';
@@ -1067,33 +1073,28 @@ let editCatId = null, editProdId = null;
 const selVariants = {};
 
 // ═══════════════════════════════════════════════════
-//  INIT (Listen to Firebase Live Data)
+//  INIT
 // ═══════════════════════════════════════════════════
 function init(){
-  // Connect to the root of your Realtime Database
   const dbRef = database.ref('/');
-  
-  // '.on("value")' runs instantly and then listens for any future changes
   dbRef.on('value', (snapshot) => {
     const data = snapshot.val();
-    
     if (data) {
       db = data;
-      // Safety check in case empty arrays were wiped
       if (!db.categories) db.categories = [];
       if (!db.products) db.products = [];
+      if (!db.offer) db.offer = { active: false, minCart: 1000, discountPct: 10 };
       
       renderCats();
       renderProds();
       
-      // If the admin is actively viewing the admin panel, update it live
       const panel = document.getElementById('adminPanel');
       if (panel && panel.classList.contains('show')) {
         renderAdminCats();
         renderAdminProds();
+        loadAdminOffers();
       }
     } else {
-      // If database is completely empty (first time run), upload default items
       db = JSON.parse(JSON.stringify(DEF));
       saveDB(); 
     }
@@ -1101,7 +1102,6 @@ function init(){
 }
 
 function saveDB(){
-  // Pushes the entire 'db' object to your Firebase Cloud
   database.ref('/').set(db).catch(error => {
     console.error("Firebase save failed:", error);
     toast("Error saving to cloud!");
@@ -1113,13 +1113,9 @@ function saveDB(){
 // ═══════════════════════════════════════════════════
 function renderCats(){
   const el = document.getElementById('catsScroll');
-  let h = `<button class="cat-pill ${selCat==='all'?'active':''}" onclick="filterCat('all')">
-    <span>🏪</span>All
-  </button>`;
+  let h = `<button class="cat-pill ${selCat==='all'?'active':''}" onclick="filterCat('all')"><span>🏪</span>All</button>`;
   db.categories.forEach(c=>{
-    h += `<button class="cat-pill ${selCat===c.id?'active':''}" onclick="filterCat('${c.id}')">
-      <span>${c.icon}</span>${c.name}
-    </button>`;
+    h += `<button class="cat-pill ${selCat===c.id?'active':''}" onclick="filterCat('${c.id}')"><span>${c.icon}</span>${c.name}</button>`;
   });
   el.innerHTML = h;
 }
@@ -1161,13 +1157,11 @@ function prodCardHTML(p,idx){
   const oos = p.inStock===false;
 
   const vPills = p.variants.map(v=>`
-    <button class="v-pill ${v.id===variant.id?'sel':''}"
-      onclick="selVar('${p.id}','${v.id}');event.stopPropagation();">${v.l}</button>
+    <button class="v-pill ${v.id===variant.id?'sel':''}" onclick="selVar('${p.id}','${v.id}');event.stopPropagation();">${v.l}</button>
   `).join('');
 
   const imgHtml = p.img
-    ? `<img src="${p.img}" alt="${p.name}"
-         onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+    ? `<img src="${p.img}" alt="${p.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
        <div class="prod-emoji" style="display:none">${p.emoji||'🛒'}</div>`
     : `<div class="prod-emoji">${p.emoji||'🛒'}</div>`;
 
@@ -1210,7 +1204,7 @@ function handleSearch(v){
 }
 
 // ═══════════════════════════════════════════════════
-//  CART
+//  CART & OFFERS
 // ═══════════════════════════════════════════════════
 function addCart(pid,vid){
   const p=db.products.find(x=>x.id===pid);
@@ -1232,11 +1226,25 @@ function chQty(pid,vid,delta){
 
 function cartTotal(){return cart.reduce((s,x)=>s+x.price*x.qty,0);}
 function cartCount(){return cart.reduce((s,x)=>s+x.qty,0);}
+
+function getDiscount(){
+  if (!db.offer || !db.offer.active) return 0;
+  const sub = cartTotal();
+  if (sub >= db.offer.minCart) {
+    return Math.floor(sub * (db.offer.discountPct / 100));
+  }
+  return 0;
+}
+
 function delCharge(){
   if(selDelivery!=='delivery') return 0;
-  return cartTotal()>=FREE_AB ? 0 : DEL_CH;
+  const sub = cartTotal(); // Base delivery on subtotal before discount
+  if (sub > 2000) return 0;
+  if (sub >= 500) return 30;
+  return 50;
 }
-function grandTotal(){return cartTotal()+delCharge();}
+
+function grandTotal(){return cartTotal() - getDiscount() + delCharge();}
 
 function updFAB(){
   const fab=document.getElementById('cartFab');
@@ -1244,7 +1252,7 @@ function updFAB(){
   if(n>0){
     fab.classList.remove('hidden');
     document.getElementById('fabBadge').textContent=n;
-    document.getElementById('fabTotal').textContent='₹'+cartTotal();
+    document.getElementById('fabTotal').textContent='₹'+grandTotal();
   }else fab.classList.add('hidden');
 }
 
@@ -1288,11 +1296,21 @@ function renderCartBody(){
       </div>
     </div>
   `).join('');
-  const sub=cartTotal(),dc=delCharge(),total=sub+dc;
-  const freeMsg=selDelivery==='delivery'&&sub>=FREE_AB
-    ?`<span class="green-txt">FREE 🎉</span>` : `₹${dc}`;
+  
+  const sub=cartTotal(), dc=delCharge(), disc=getDiscount(), total=grandTotal();
+  
+  let freeMsg = `₹${dc}`;
+  if (selDelivery === 'pickup') freeMsg = '₹0';
+  else if (dc === 0) freeMsg = `<span class="green-txt">FREE 🎉</span>`;
+
+  let discHtml = '';
+  if (disc > 0) {
+    discHtml = `<div class="sum-row"><span class="green-txt">Offer Discount (${db.offer.discountPct}%)</span><span class="green-txt">- ₹${disc}</span></div>`;
+  }
+
   document.getElementById('cartSummary').innerHTML=`
     <div class="sum-row"><span>Subtotal (${cartCount()} items)</span><span>₹${sub}</span></div>
+    ${discHtml}
     ${selDelivery==='delivery'?`<div class="sum-row"><span>Delivery</span><span>${freeMsg}</span></div>`:''}
     <div class="sum-row total"><span>Total Payable</span><span>₹${total}</span></div>
   `;
@@ -1306,6 +1324,8 @@ function openCheckout(){
   closeCart();
   upiPaid=false;
   tncChecked=false;
+  document.getElementById('upiUtr').value = '';
+  document.getElementById('utrSection').style.display = 'none';
   updTNCUI();
   updCheckout();
   document.getElementById('checkoutModal').classList.add('show');
@@ -1328,16 +1348,24 @@ function setPayment(t){
   document.getElementById('optCOD').classList.toggle('sel',t==='cod');
   document.getElementById('upiSection').style.display=t==='upi'?'block':'none';
   document.getElementById('paymentChip').classList.toggle('show',t==='upi'&&upiPaid);
+  updTNCUI();
   updCheckout();
 }
 function updCheckout(){
-  const sub=cartTotal(),dc=delCharge(),total=sub+dc;
-  document.getElementById('deliverySubLabel').textContent=
-    selDelivery==='delivery'&&sub>=FREE_AB?'🎉 Free delivery!':'₹'+dc+' charge';
+  const sub=cartTotal(), dc=delCharge(), disc=getDiscount(), total=grandTotal();
+  
+  let dText = '₹'+dc+' charge';
+  if(selDelivery === 'pickup') dText = 'No extra charge';
+  else if (dc === 0) dText = '🎉 Free delivery!';
+  document.getElementById('deliverySubLabel').textContent = dText;
+
   let html=cart.map(x=>`
     <div class="os-item"><span>${x.name} (${x.vl}) ×${x.qty}</span><span>₹${x.price*x.qty}</span></div>
   `).join('');
   html+='<hr class="os-divider">';
+  
+  if (disc > 0) html += `<div class="os-item"><span class="green-txt">Discount</span><span class="green-txt">- ₹${disc}</span></div>`;
+  
   if(selDelivery==='delivery')
     html+=`<div class="os-item"><span>Delivery</span><span>${dc===0?'<span style="color:var(--success);font-weight:600">FREE</span>':'₹'+dc}</span></div>`;
   html+=`<div class="os-total"><span>Total Payable</span><span>₹${total}</span></div>`;
@@ -1345,7 +1373,7 @@ function updCheckout(){
   document.getElementById('upiAmtSpan').textContent=total;
 }
 
-// ─── T&C ────────────────────────────────────────────
+// ─── T&C and BUTTON ENFORCEMENT ─────────────────────
 function toggleTNC(){
   const content=document.getElementById('tncContent');
   const toggle=document.getElementById('tncToggle');
@@ -1357,10 +1385,19 @@ function toggleTNCCheck(){
   updTNCUI();
 }
 function updTNCUI(){
-  const row=document.getElementById('tncCheckRow');
-  const btn=document.getElementById('waOrderBtn');
-  row.classList.toggle('checked',tncChecked);
-  btn.disabled=!tncChecked;
+  const row = document.getElementById('tncCheckRow');
+  const btn = document.getElementById('waOrderBtn');
+  row.classList.toggle('checked', tncChecked);
+  
+  let canOrder = tncChecked;
+  
+  // SECURE UPI ENFORCEMENT:
+  if (selPayment === 'upi') {
+    const utr = document.getElementById('upiUtr').value.trim();
+    if (!upiPaid || utr.length < 10) canOrder = false;
+  }
+  
+  btn.disabled = !canOrder;
 }
 
 // ─── UPI PAYMENT ────────────────────────────────────
@@ -1368,11 +1405,20 @@ function payUPI(){
   const name=document.getElementById('cusName').value.trim();
   if(!name){toast('Please enter your name first');return;}
   const total=grandTotal();
-  const link=`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(SHOP)}&am=${total}&cu=INR&tn=${encodeURIComponent('Order '+SHOP)}`;
+  
+  // Format total safely for strict bank UPI parsers (e.g. 150.00)
+  const safeTotal = parseFloat(total).toFixed(2);
+  const link=`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(SHOP)}&am=${safeTotal}&cu=INR&tn=${encodeURIComponent('Order '+SHOP)}`;
+  
   window.location.href=link;
   upiPaid=true;
+  
+  // Show UTR input field
   document.getElementById('paymentChip').classList.add('show');
-  setTimeout(()=>toast('✅ UPI app opened — complete payment, then order on WhatsApp'),1800);
+  document.getElementById('utrSection').style.display = 'block';
+  updTNCUI(); 
+  
+  setTimeout(()=>toast('✅ Opened UPI App. After paying, enter UTR number below.'),2000);
 }
 
 // ─── WHATSAPP ORDER ──────────────────────────────────
@@ -1381,11 +1427,13 @@ function placeOnWhatsApp(){
   const name=document.getElementById('cusName').value.trim();
   const phone=document.getElementById('cusPhone').value.trim();
   const addr=document.getElementById('cusAddress').value.trim();
+  const utr=document.getElementById('upiUtr').value.trim();
+  
   if(!name){toast('Please enter your name');return;}
   if(!phone){toast('Please enter your phone number');return;}
   if(selDelivery==='delivery'&&!addr){toast('Please enter your delivery address');return;}
 
-  const sub=cartTotal(),dc=delCharge(),total=sub+dc;
+  const sub=cartTotal(), dc=delCharge(), disc=getDiscount(), total=grandTotal();
 
   let msg=`🌿 *New Order — ${SHOP}*\n`;
   msg+=`━━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
@@ -1393,22 +1441,17 @@ function placeOnWhatsApp(){
   cart.forEach(x=>{msg+=`  • ${x.name} (${x.vl}) ×${x.qty}  →  ₹${x.price*x.qty}\n`;});
   msg+=`\n`;
 
-  if(selDelivery==='delivery')
-    msg+=`🚚 *Delivery Charge:* ${dc===0?'FREE 🎉':'₹'+dc}\n`;
+  if (disc > 0) msg+=`🎁 *Discount Applied:* - ₹${disc}\n`;
+  if(selDelivery==='delivery') msg+=`🚚 *Delivery Charge:* ${dc===0?'FREE 🎉':'₹'+dc}\n`;
+  
   msg+=`\n💰 *Total Payable: ₹${total}*\n`;
   msg+=`━━━━━━━━━━━━━━━━━━━━━━━━\n`;
   msg+=`📦 *Order Type:* ${selDelivery==='delivery'?'Home Delivery 🚚':'Store Pickup 🏪'}\n`;
 
   if(selPayment==='upi'){
     msg+=`💳 *Payment Method:* UPI 📱\n`;
-    msg+=`📲 *UPI ID:* ${UPI_ID}\n`;
-    if(upiPaid){
-      msg+=`✅ *Payment Status:* Payment Initiated via UPI\n`;
-      msg+=`⚠️ _Please confirm UPI payment reference to store._\n`;
-    }else{
-      msg+=`🔄 *Payment Status:* UPI — Pending Confirmation\n`;
-      msg+=`⚠️ _Please send UPI payment to ${UPI_ID} before delivery._\n`;
-    }
+    msg+=`✅ *Payment Status:* Claimed as Paid\n`;
+    msg+=`🔑 *UTR / Ref No:* ${utr}\n`;
   }else{
     msg+=`💵 *Payment Method:* Cash on Delivery\n`;
     msg+=`💰 *Payment Status:* To be collected at delivery — ₹${total}\n`;
@@ -1419,14 +1462,12 @@ function placeOnWhatsApp(){
   msg+=`📱 *Phone:* ${phone}\n`;
   if(selDelivery==='delivery') msg+=`📍 *Delivery Address:* ${addr}\n`;
   msg+=`\n_✅ I have read and accepted the Terms & Conditions._\n`;
-  msg+=`_Thank you for ordering from ${SHOP}! 🙏_\n`;
-  msg+=`_We will confirm your order shortly._`;
 
   window.open(`https://wa.me/${WA_NUM}?text=${encodeURIComponent(msg)}`,'_blank');
 }
 
 // ═══════════════════════════════════════════════════
-//  ADMIN
+//  ADMIN & OFFERS LOGIC
 // ═══════════════════════════════════════════════════
 function handleAdminClick(){
   adminClicks++;
@@ -1467,9 +1508,33 @@ function goHome(){
 function switchTab(t){
   document.getElementById('tabCatContent').style.display=t==='cat'?'block':'none';
   document.getElementById('tabProdContent').style.display=t==='prod'?'block':'none';
+  document.getElementById('tabOfferContent').style.display=t==='offer'?'block':'none';
+  
   document.getElementById('tabCat').classList.toggle('active',t==='cat');
   document.getElementById('tabProd').classList.toggle('active',t==='prod');
-  if(t==='cat') renderAdminCats();else renderAdminProds();
+  document.getElementById('tabOffer').classList.toggle('active',t==='offer');
+  
+  if(t==='cat') renderAdminCats();
+  else if (t==='prod') renderAdminProds();
+  else loadAdminOffers();
+}
+
+function loadAdminOffers(){
+  if (!db.offer) db.offer = { active: false, minCart: 1000, discountPct: 10 };
+  document.getElementById('offerActive').checked = db.offer.active;
+  document.getElementById('offerMin').value = db.offer.minCart;
+  document.getElementById('offerPct').value = db.offer.discountPct;
+}
+
+function saveOffer(){
+  const active = document.getElementById('offerActive').checked;
+  const minCart = parseFloat(document.getElementById('offerMin').value) || 0;
+  const discountPct = parseFloat(document.getElementById('offerPct').value) || 0;
+  
+  db.offer = { active, minCart, discountPct };
+  saveDB();
+  toast('Global Offer Saved ✓');
+  updFAB();
 }
 
 // ─── ADMIN CATEGORIES ────────────────────────────────
@@ -1719,7 +1784,7 @@ function delProd(id){
 }
 
 // ═══════════════════════════════════════════════════
-//  TOAST
+//  TOAST & KEYBOARD
 // ═══════════════════════════════════════════════════
 let toastTimer=null;
 function toast(msg){
@@ -1728,10 +1793,6 @@ function toast(msg){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>el.classList.remove('show'),2600);
 }
-
-// ═══════════════════════════════════════════════════
-//  KEYBOARD
-// ═══════════════════════════════════════════════════
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     closeAllPanels();closeCheckout();closeCatForm();closeProdForm();
@@ -1741,9 +1802,6 @@ document.getElementById('adminUser').addEventListener('keydown',e=>{
   if(e.key==='Enter') document.getElementById('adminPass').focus();
 });
 
-// ═══════════════════════════════════════════════════
-//  BOOT
-// ═══════════════════════════════════════════════════
 init();
 </script>
 </body>
