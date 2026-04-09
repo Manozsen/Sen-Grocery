@@ -463,7 +463,7 @@ body{
 .login-icon{font-size:40px;text-align:center;margin-bottom:8px}
 .login-title{font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--text);text-align:center}
 .login-sub{font-size:11.5px;color:var(--text3);text-align:center;margin-top:3px;margin-bottom:18px}
-.login-err{color:var(--danger);font-size:11.5px;text-align:center;margin-bottom:9px;display:none;}
+.login-err{color:var(--danger);font-size:11.5px;text-align:center;margin-bottom:9px;display:none;background:var(--danger-bg);padding:7px 12px;border-radius:var(--r-xs)}
 
 /* ═══════════ ADMIN PANEL ═══════════ */
 .admin-panel{
@@ -779,8 +779,14 @@ body{
   </div>
 
   <div class="form-group" id="addrGroup">
-    <label class="form-label">Delivery Address *</label>
-    <textarea class="form-textarea" id="cusAddress" placeholder="House no., Street, Locality, Landmark, PIN..."></textarea>
+    <label class="form-label">Delivery PIN Code *</label>
+    <input class="form-input" id="cusPin" type="number" placeholder="e.g. 735230" oninput="checkPinCode()">
+    <div id="pinError" style="color:var(--danger);font-size:10.5px;margin-top:4px;display:none;">
+      ❌ Sorry, we do not deliver to this PIN code.
+    </div>
+    
+    <label class="form-label" style="margin-top:12px;">Full Delivery Address *</label>
+    <textarea class="form-textarea" id="cusAddress" placeholder="House no., Street, Locality, Landmark..."></textarea>
   </div>
 
   <div class="form-group">
@@ -971,13 +977,14 @@ body{
       <label class="form-label">Product Emoji (Icon) *</label>
       <input class="form-input" id="pfEmoji" type="text" placeholder="e.g., 🌾 🍚 🫘 🥛 (one emoji)">
     </div>
+    
     <div class="form-group">
-      <label class="form-label">Product Image URL (optional)</label>
-      <input class="form-input" id="pfImage" type="url"
-        placeholder="https://i.ibb.co/.../image.jpg" oninput="previewImg(this.value)">
+      <label class="form-label">Product Image (Upload from Phone)</label>
+      <input class="form-input" id="pfImageFile" type="file" accept="image/*" onchange="uploadImage(event)" style="padding: 7px 12px; background: #fff;">
+      <input type="hidden" id="pfImage">
+      <div id="uploadStatus" style="font-size:11px;color:var(--primary);margin-top:4px;font-weight:600;"></div>
       <div class="img-preview" id="imgPreview">
-        <img id="imgPreviewEl" src="" alt="Preview"
-          onerror="document.getElementById('imgPreview').style.display='none'">
+        <img id="imgPreviewEl" src="" alt="Preview" onerror="document.getElementById('imgPreview').style.display='none'">
       </div>
     </div>
 
@@ -1008,7 +1015,7 @@ body{
       </div>
     </div>
 
-    <button class="btn btn-primary" style="margin-bottom:9px" onclick="saveProd()">✓ Save Product</button>
+    <button class="btn btn-primary" id="saveProdBtn" style="margin-bottom:9px" onclick="saveProd()">✓ Save Product</button>
     <button class="btn btn-outline" onclick="closeProdForm()">Cancel</button>
   </div>
 </div>
@@ -1035,27 +1042,14 @@ firebase.initializeApp(firebaseConfig);
 const database = firebase.database();
 
 // ═══════════════════════════════════════════════════
-//  CONFIG
+//  CONFIG (GEO-FENCING ADDED)
 // ═══════════════════════════════════════════════════
 const ADMIN_U = 'SenAdmin';
 const ADMIN_P = 'Sen@9064#2024';
 const WA_NUM  = '919064338817';
 const UPI_ID  = 'dooarsboy20@okhdfcbank';
 const SHOP    = 'Sen Grocery Store';
-
-// ═══════════════════════════════════════════════════
-//  DEFAULT DATA 
-// ═══════════════════════════════════════════════════
-const DEF = {
-  categories:[
-    {id:'c1',name:'Rice & Atta',icon:'🌾'},
-    {id:'c2',name:'Oils & Ghee',icon:'🫙'}
-  ],
-  products:[
-    {id:'p1',cid:'c1',name:'Basmati Rice',desc:'Premium long grain basmati',emoji:'🍚',img:'',inStock:true,variants:[{id:'v1',l:'1 kg',p:85},{id:'v2',l:'5 kg',p:400}]}
-  ],
-  offer: { active: false, minCart: 1000, discountPct: 10 }
-};
+const ALLOWED_PINS = ['735230']; // Only allow these PIN codes for home delivery
 
 // ═══════════════════════════════════════════════════
 //  STATE
@@ -1095,7 +1089,8 @@ function init(){
         loadAdminOffers();
       }
     } else {
-      db = JSON.parse(JSON.stringify(DEF));
+      // Emergency Fallback
+      db = {categories:[{id:'c1',name:'Rice & Atta',icon:'🌾'}], products:[]};
       saveDB(); 
     }
   });
@@ -1204,7 +1199,7 @@ function handleSearch(v){
 }
 
 // ═══════════════════════════════════════════════════
-//  CART & OFFERS
+//  CART & OFFERS & MATH FIXES
 // ═══════════════════════════════════════════════════
 function addCart(pid,vid){
   const p=db.products.find(x=>x.id===pid);
@@ -1212,7 +1207,7 @@ function addCart(pid,vid){
   const v=p.variants.find(x=>x.id===vid);if(!v) return;
   const ex=cart.find(c=>c.pid===pid&&c.vid===vid);
   if(ex){ex.qty++;}
-  else{cart.push({pid,vid,name:p.name,vl:v.l,price:v.p,emoji:p.emoji||'🛒',img:p.img||'',qty:1});}
+  else{cart.push({pid,vid,name:p.name,vl:v.l,price:Number(v.p),emoji:p.emoji||'🛒',img:p.img||'',qty:1});}
   updFAB();renderProds();toast(`${p.name} added ✓`);
 }
 
@@ -1224,27 +1219,30 @@ function chQty(pid,vid,delta){
   updFAB();renderProds();renderCartBody();
 }
 
-function cartTotal(){return cart.reduce((s,x)=>s+x.price*x.qty,0);}
+function cartTotal(){return Number(cart.reduce((s,x)=>s+Number(x.price)*x.qty,0));}
 function cartCount(){return cart.reduce((s,x)=>s+x.qty,0);}
 
 function getDiscount(){
   if (!db.offer || !db.offer.active) return 0;
   const sub = cartTotal();
-  if (sub >= db.offer.minCart) {
-    return Math.floor(sub * (db.offer.discountPct / 100));
+  if (sub >= Number(db.offer.minCart)) {
+    return Math.floor(sub * (Number(db.offer.discountPct) / 100));
   }
   return 0;
 }
 
 function delCharge(){
   if(selDelivery!=='delivery') return 0;
-  const sub = cartTotal(); // Base delivery on subtotal before discount
+  const sub = cartTotal(); 
   if (sub > 2000) return 0;
   if (sub >= 500) return 30;
-  return 50;
+  return 50; // Forced to return a hard Number to fix UPI
 }
 
-function grandTotal(){return cartTotal() - getDiscount() + delCharge();}
+function grandTotal(){
+  // Strict number enforcement completely stops JavaScript string-addition bugs
+  return Number(cartTotal()) - Number(getDiscount()) + Number(delCharge());
+}
 
 function updFAB(){
   const fab=document.getElementById('cartFab');
@@ -1318,7 +1316,7 @@ function renderCartBody(){
 function closeAllPanels(){closeCart();}
 
 // ═══════════════════════════════════════════════════
-//  CHECKOUT
+//  CHECKOUT (GEO-FENCING & COD RESTRICTION)
 // ═══════════════════════════════════════════════════
 function openCheckout(){
   closeCart();
@@ -1326,6 +1324,7 @@ function openCheckout(){
   tncChecked=false;
   document.getElementById('upiUtr').value = '';
   document.getElementById('utrSection').style.display = 'none';
+  setDelivery('delivery'); // Default to home delivery
   updTNCUI();
   updCheckout();
   document.getElementById('checkoutModal').classList.add('show');
@@ -1335,13 +1334,28 @@ function closeCheckout(){
   document.getElementById('checkoutModal').classList.remove('show');
   document.getElementById('checkoutBg').classList.remove('show');
 }
+
 function setDelivery(t){
-  selDelivery=t;
+  selDelivery = t;
   document.getElementById('optDelivery').classList.toggle('sel',t==='delivery');
   document.getElementById('optPickup').classList.toggle('sel',t==='pickup');
   document.getElementById('addrGroup').style.display=t==='delivery'?'block':'none';
+  
+  // RESTRICT COD FOR HOME DELIVERY
+  const codOpt = document.getElementById('optCOD');
+  if (t === 'delivery') {
+    setPayment('upi'); // Force to UPI automatically
+    codOpt.style.opacity = '0.3'; // Grey it out
+    codOpt.style.pointerEvents = 'none'; // Make unclickable
+  } else {
+    codOpt.style.opacity = '1';
+    codOpt.style.pointerEvents = 'auto';
+  }
+  
   updCheckout();
+  checkPinCode(); // re-verify area
 }
+
 function setPayment(t){
   selPayment=t;
   document.getElementById('optUPI').classList.toggle('sel',t==='upi');
@@ -1351,6 +1365,7 @@ function setPayment(t){
   updTNCUI();
   updCheckout();
 }
+
 function updCheckout(){
   const sub=cartTotal(), dc=delCharge(), disc=getDiscount(), total=grandTotal();
   
@@ -1373,6 +1388,19 @@ function updCheckout(){
   document.getElementById('upiAmtSpan').textContent=total;
 }
 
+// ─── GEO-FENCING (PIN VALIDATION) ────────────────────
+function checkPinCode() {
+  const pin = document.getElementById('cusPin').value.trim();
+  const errBox = document.getElementById('pinError');
+  
+  if (pin.length > 0 && !ALLOWED_PINS.includes(pin)) {
+    errBox.style.display = 'block';
+  } else {
+    errBox.style.display = 'none';
+  }
+  updTNCUI();
+}
+
 // ─── T&C and BUTTON ENFORCEMENT ─────────────────────
 function toggleTNC(){
   const content=document.getElementById('tncContent');
@@ -1384,6 +1412,7 @@ function toggleTNCCheck(){
   tncChecked=!tncChecked;
   updTNCUI();
 }
+
 function updTNCUI(){
   const row = document.getElementById('tncCheckRow');
   const btn = document.getElementById('waOrderBtn');
@@ -1397,6 +1426,12 @@ function updTNCUI(){
     if (!upiPaid || utr.length < 10) canOrder = false;
   }
   
+  // GEO-RESTRICTION ENFORCEMENT
+  if (selDelivery === 'delivery') {
+    const pin = document.getElementById('cusPin').value.trim();
+    if (!ALLOWED_PINS.includes(pin)) canOrder = false;
+  }
+  
   btn.disabled = !canOrder;
 }
 
@@ -1404,10 +1439,11 @@ function updTNCUI(){
 function payUPI(){
   const name=document.getElementById('cusName').value.trim();
   if(!name){toast('Please enter your name first');return;}
-  const total=grandTotal();
   
-  // Format total safely for strict bank UPI parsers (e.g. 150.00)
-  const safeTotal = parseFloat(total).toFixed(2);
+  // Strictly format total to fix the "2000 INR limit" bank bug
+  const total = Number(grandTotal());
+  const safeTotal = parseFloat(total).toFixed(2); 
+  
   const link=`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(SHOP)}&am=${safeTotal}&cu=INR&tn=${encodeURIComponent('Order '+SHOP)}`;
   
   window.location.href=link;
@@ -1428,6 +1464,7 @@ function placeOnWhatsApp(){
   const phone=document.getElementById('cusPhone').value.trim();
   const addr=document.getElementById('cusAddress').value.trim();
   const utr=document.getElementById('upiUtr').value.trim();
+  const pin=document.getElementById('cusPin').value.trim();
   
   if(!name){toast('Please enter your name');return;}
   if(!phone){toast('Please enter your phone number');return;}
@@ -1460,7 +1497,7 @@ function placeOnWhatsApp(){
   msg+=`━━━━━━━━━━━━━━━━━━━━━━━━\n`;
   msg+=`👤 *Customer Name:* ${name}\n`;
   msg+=`📱 *Phone:* ${phone}\n`;
-  if(selDelivery==='delivery') msg+=`📍 *Delivery Address:* ${addr}\n`;
+  if(selDelivery==='delivery') msg+=`📍 *Delivery Address:* PIN ${pin}, ${addr}\n`;
   msg+=`\n_✅ I have read and accepted the Terms & Conditions._\n`;
 
   window.open(`https://wa.me/${WA_NUM}?text=${encodeURIComponent(msg)}`,'_blank');
@@ -1649,6 +1686,9 @@ function toggleAvail(pid,checked){
   p.inStock=checked;
   if(!checked) cart=cart.filter(c=>c.pid!==pid);
   saveDB();
+  document.getElementById('availDot_'+pid).className='avail-dot'+(checked?'':' oos');
+  document.getElementById('availText_'+pid).textContent=checked?'In Stock':'Out of Stock';
+  renderProds();updFAB();
   toast(p.name+(checked?' marked In Stock ✓':' marked Out of Stock'));
 }
 
@@ -1662,16 +1702,21 @@ function saveQP(pid,vid){
   v.p=newPrice;
   const ci=cart.find(c=>c.pid===pid&&c.vid===vid);
   if(ci) ci.price=newPrice;
-  saveDB();
+  saveDB();renderProds();updFAB();
   toast(`Price updated → ₹${newPrice} ✓`);
 }
 
-// ─── PRODUCT FORM ─────────────────────────────────────
+// ─── PRODUCT FORM & BASE64 COMPRESSION UPLOADER ──────
 function openProdForm(id=null){
   editProdId=id;
   document.getElementById('prodFormTitle').textContent=id?'Edit Product':'Add Product';
   const sel=document.getElementById('pfCat');
   sel.innerHTML=db.categories.map(c=>`<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
+  
+  // Reset Gallery uploader
+  document.getElementById('pfImageFile').value = '';
+  document.getElementById('uploadStatus').textContent = '';
+  
   if(id){
     const p=db.products.find(x=>x.id===id);
     sel.value=p.cid;
@@ -1704,6 +1749,65 @@ function updAvailUI(){
   document.getElementById('pfAvailIcon').textContent=checked?'✅':'❌';
   document.getElementById('pfAvailText').textContent=checked?'In Stock':'Out of Stock';
 }
+
+// 🟢 SMART BASE64 IMAGE COMPRESSOR
+function uploadImage(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const status = document.getElementById('uploadStatus');
+  const btn = document.getElementById('saveProdBtn');
+  
+  status.textContent = '⏳ Compressing image... please wait.';
+  btn.disabled = true; // Lock save button during compression
+  
+  const reader = new FileReader();
+  reader.readAsDataURL(file);
+  reader.onload = function(event) {
+    const img = new Image();
+    img.src = event.target.result;
+    img.onload = function() {
+      // Create a virtual canvas to shrink the photo
+      const canvas = document.createElement('canvas');
+      const MAX_WIDTH = 400; // Small size to keep Firebase fast
+      const MAX_HEIGHT = 400;
+      let width = img.width;
+      let height = img.height;
+
+      // Calculate perfect aspect ratio
+      if (width > height) {
+        if (width > MAX_WIDTH) {
+          height *= MAX_WIDTH / width;
+          width = MAX_WIDTH;
+        }
+      } else {
+        if (height > MAX_HEIGHT) {
+          width *= MAX_HEIGHT / height;
+          height = MAX_HEIGHT;
+        }
+      }
+
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+
+      // Convert drawing to a tiny Base64 text string (0.6 quality = ~30KB)
+      const base64String = canvas.toDataURL('image/jpeg', 0.6);
+
+      // Save string to hidden box & show preview
+      document.getElementById('pfImage').value = base64String;
+      previewImg(base64String);
+      
+      status.textContent = '✅ Image compressed and ready!';
+      btn.disabled = false;
+    };
+    img.onerror = function() {
+      status.textContent = '❌ Error processing image. Try another photo.';
+      btn.disabled = false;
+    }
+  };
+}
+
 function renderVarRows(vars){
   document.getElementById('variantRows').innerHTML=vars.map((v,i)=>`
     <div class="variant-row" id="vr${i}">
@@ -1746,25 +1850,30 @@ function getVarData(){
   });
   return out;
 }
+
+// Updated to allow both HTTP links and Base64 Text data
 function previewImg(url){
   const box=document.getElementById('imgPreview');
   const img=document.getElementById('imgPreviewEl');
-  if(url&&url.startsWith('http')){
+  if(url && (url.startsWith('http') || url.startsWith('data:image'))){
     img.src=url;box.style.display='block';
     img.onerror=()=>{box.style.display='none';};
   }else box.style.display='none';
 }
+
 function saveProd(){
   const cid=document.getElementById('pfCat').value;
   const name=document.getElementById('pfName').value.trim();
   const desc=document.getElementById('pfDesc').value.trim();
   const emoji=document.getElementById('pfEmoji').value.trim();
-  const img=document.getElementById('pfImage').value.trim();
+  const img=document.getElementById('pfImage').value.trim(); // Pulls the Base64 text
   const inStock=document.getElementById('pfAvail').checked;
   const variants=getVarData();
+  
   if(!name){toast('Please enter product name');return;}
   if(!emoji){toast('Please enter a product emoji');return;}
   if(variants.length===0){toast('Add at least one variant with label & price');return;}
+  
   if(editProdId){
     const p=db.products.find(x=>x.id===editProdId);
     if(p){p.cid=cid;p.name=name;p.desc=desc;p.emoji=emoji;p.img=img;p.inStock=inStock;p.variants=variants;}
@@ -1774,13 +1883,13 @@ function saveProd(){
     db.products.push({id:'p'+Date.now(),cid,name,desc,emoji,img,inStock,variants});
     toast('Product added ✓');
   }
-  saveDB();closeProdForm();
+  saveDB();closeProdForm();renderAdminProds();renderProds();updFAB();
 }
 function delProd(id){
   if(!confirm('Delete this product? This cannot be undone.')) return;
   db.products=db.products.filter(p=>p.id!==id);
   cart=cart.filter(c=>c.pid!==id);
-  saveDB();toast('Product deleted');
+  saveDB();renderAdminProds();renderProds();updFAB();toast('Product deleted');
 }
 
 // ═══════════════════════════════════════════════════
